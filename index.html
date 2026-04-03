@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dni bez sesji GPW</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #1a2332;
+      --border: #2d3a4d;
+      --text: #e8edf4;
+      --muted: #8b9cb3;
+      --accent: #5b9fd4;
+      --accent-soft: rgba(91, 159, 212, 0.12);
+      --error: #e07a7a;
+      --radius: 12px;
+      --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      background: radial-gradient(ellipse 120% 80% at 50% -20%, #1e3a5f 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3rem;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      text-align: center;
+    }
+
+    header h1 {
+      font-size: clamp(1.5rem, 4vw, 1.85rem);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.5rem;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    header a.source-link {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+      border-bottom: 1px solid rgba(91, 159, 212, 0.35);
+    }
+
+    header a.source-link:hover {
+      border-bottom-color: var(--accent);
+    }
+
+    .state {
+      text-align: center;
+      padding: 2.5rem 1rem;
+      color: var(--muted);
+    }
+
+    .state.error {
+      color: var(--error);
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+
+    .state.error code {
+      display: block;
+      margin-top: 1rem;
+      padding: 0.75rem 1rem;
+      background: var(--bg);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: var(--text);
+      text-align: left;
+      overflow-x: auto;
+    }
+
+    .month-block {
+      margin-bottom: 1.75rem;
+    }
+
+    .month-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .month-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin: 0 0 0.75rem;
+      padding-bottom: 0.35rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .day-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.85rem 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 0.5rem;
+    }
+
+    .day-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .day-label {
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .day-iso {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .count-badge {
+      display: inline-block;
+      margin-top: 1.5rem;
+      padding: 0.35rem 0.75rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: var(--accent-soft);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Dni bez sesji GPW</h1>
+      <p>Źródło: <a class="source-link" href="gpw-no-session-days.txt">gpw-no-session-days.txt</a></p>
+    </header>
+    <main id="app"></main>
+  </div>
+  <script>
+    (function () {
+      const ISO = /^\d{4}-\d{2}-\d{2}$/;
+      const app = document.getElementById('app');
+
+      function showLoading() {
+        app.innerHTML = '<div class="state">Ładowanie listy…</div>';
+      }
+
+      function showError(message, hint) {
+        app.innerHTML =
+          '<div class="state error">' +
+          '<strong>' + escapeHtml(message) + '</strong>' +
+          (hint ? '<code>' + escapeHtml(hint) + '</code>' : '') +
+          '</div>';
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function monthKey(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      }
+
+      function monthTitlePl(d) {
+        return d.toLocaleDateString('pl-PL', { year: 'numeric', month: 'long' });
+      }
+
+      function dayLabelPl(d) {
+        return d.toLocaleDateString('pl-PL', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        });
+      }
+
+      function render(dates) {
+        dates.sort(function (a, b) { return a - b; });
+
+        const groups = new Map();
+        dates.forEach(function (ts) {
+          const d = new Date(ts);
+          const key = monthKey(d);
+          if (!groups.has(key)) {
+            groups.set(key, { title: monthTitlePl(d), items: [] });
+          }
+          groups.get(key).items.push({ date: d, iso: formatIso(d) });
+        });
+
+        let html = '';
+        groups.forEach(function (g) {
+          html += '<section class="month-block">';
+          html += '<h2 class="month-title">' + escapeHtml(g.title) + '</h2>';
+          html += '<ul>';
+          g.items.forEach(function (row) {
+            html +=
+              '<li class="day-row">' +
+              '<span class="day-label">' + escapeHtml(dayLabelPl(row.date)) + '</span>' +
+              '<span class="day-iso">' + escapeHtml(row.iso) + '</span>' +
+              '</li>';
+          });
+          html += '</ul></section>';
+        });
+
+        html += '<p class="count-badge" style="text-align:center; display:block;">Łącznie: ' + dates.length + ' ' + pluralDays(dates.length) + '</p>';
+        app.innerHTML = html;
+      }
+
+      function formatIso(d) {
+        return d.getFullYear() + '-' +
+          String(d.getMonth() + 1).padStart(2, '0') + '-' +
+          String(d.getDate()).padStart(2, '0');
+      }
+
+      function pluralDays(n) {
+        return n === 1 ? 'dzień' : 'dni';
+      }
+
+      showLoading();
+
+      fetch('gpw-no-session-days.txt', { cache: 'no-store' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.text();
+        })
+        .then(function (text) {
+          var lines = text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+          var dates = [];
+          var invalid = 0;
+          lines.forEach(function (line) {
+            if (!ISO.test(line)) {
+              invalid++;
+              return;
+            }
+            var parts = line.split('-');
+            var y = parseInt(parts[0], 10);
+            var m = parseInt(parts[1], 10) - 1;
+            var day = parseInt(parts[2], 10);
+            var d = new Date(y, m, day);
+            if (d.getFullYear() !== y || d.getMonth() !== m || d.getDate() !== day) {
+              invalid++;
+              return;
+            }
+            dates.push(d.getTime());
+          });
+
+          if (dates.length === 0 && lines.length > 0) {
+            showError('Brak poprawnych dat w pliku.', '');
+            return;
+          }
+
+          render(dates);
+        })
+        .catch(function () {
+          showError(
+            'Nie udało się wczytać pliku. Otwórz tę stronę przez lokalny serwer HTTP (fetch nie działa przy file://).',
+            'cd ścieżka/do/tego/katalogu\npython3 -m http.server 8080\n# potem: http://localhost:8080/'
+          );
+        });
+    })();
+  </script>
+</body>
+</html>
